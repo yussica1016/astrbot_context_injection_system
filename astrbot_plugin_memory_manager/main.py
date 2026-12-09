@@ -6,7 +6,6 @@
 import re
 import sqlite3
 from datetime import datetime
-from pathlib import Path
 from astrbot.api import logger
 from astrbot.api.event import filter, AstrMessageEvent
 from astrbot.api.provider import ProviderRequest

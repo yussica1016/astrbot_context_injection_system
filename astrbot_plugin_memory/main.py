@@ -1,6 +1,5 @@
 import re
 from datetime import datetime
-from pathlib import Path
 from astrbot.api.event import filter, AstrMessageEvent
 from astrbot.api.provider import ProviderRequest
 from astrbot.api.star import Context, Star, register, StarTools
