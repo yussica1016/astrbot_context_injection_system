@@ -22,6 +22,14 @@ def read(p):
     except FileNotFoundError:
         return ''
 
+# 历史索引和备忘录会越写越长，每次只注入最后这么多字，避免把上下文撑爆
+INJECT_TAIL_CHARS = 8000
+
+
+def tail(s, n=INJECT_TAIL_CHARS):
+    return s if len(s) <= n else '……（更早的内容省略）\n' + s[-n:]
+
+
 def write(p, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s or '', encoding='utf-8')
@@ -61,10 +69,10 @@ class MemoryPlugin(Star):
 {read(d / 'profile.md')}
 
 ## 历史索引
-{read(d / 'history_index.md')}
+{tail(read(d / 'history_index.md'))}
 
 ## 备忘录
-{read(d / 'memo.md')}
+{tail(read(d / 'memo.md'))}
 ---
 """
         msg = getattr(event, 'message_str', '') or ''
@@ -92,7 +100,8 @@ class MemoryPlugin(Star):
     @filter.llm_tool()
     async def create_memory(self, event: AstrMessageEvent, title: str, summary: str, content: str, tags: str = '') -> str:
         d = self.ensure_user(event.get_sender_id())
-        rid = datetime.now().strftime('%Y%m%d%H%M%S')
+        # 带上毫秒，同一秒存两条不会互相覆盖
+        rid = datetime.now().strftime('%Y%m%d%H%M%S%f')[:-3]
         text = f'# {title}\n\n- record_id: {rid}\n- tags: {tags}\n\n## 摘要\n{summary}\n\n## 内容\n{content}\n'
         write(d / 'history' / f'{rid}.md', text)
         with open(d / 'history_index.md', 'a', encoding='utf-8') as f:

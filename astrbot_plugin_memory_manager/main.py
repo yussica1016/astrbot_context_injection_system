@@ -41,8 +41,12 @@ def calc_similarity(text_a: str, text_b: str) -> float:
     'https://github.com/yussica1016/astrbot_context_injection_system',
 )
 class MemoryManagerPlugin(Star):
-    def __init__(self, context: Context):
+    def __init__(self, context: Context, config: dict = None):
         super().__init__(context)
+        cfg = config or {}
+        # 只给这个用户注入记忆、只让这个用户用 /memory（留空则所有人）。
+        # 不填的话，群聊里别人的对话也会被注入你的私人记忆
+        self.owner_uid = str(cfg.get("owner_uid", "") or "").strip()
         self.data_dir = StarTools.get_data_dir(self.name)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_file = self.data_dir / 'memory_manager.db'
@@ -51,11 +55,14 @@ class MemoryManagerPlugin(Star):
                 'CREATE TABLE IF NOT EXISTS memories('
                 'id INTEGER PRIMARY KEY AUTOINCREMENT, '
                 'created_at TEXT, category TEXT, content TEXT, '
-                'tags TEXT DEFAULT "", importance INTEGER DEFAULT 5, '
-                'status TEXT DEFAULT "active", layer TEXT DEFAULT "event", '
+                "tags TEXT DEFAULT '', importance INTEGER DEFAULT 5, "
+                "status TEXT DEFAULT 'active', layer TEXT DEFAULT 'event', "
                 'resolved INTEGER DEFAULT 0)'
             )
             db_conn.commit()
+
+    def _is_owner(self, event: AstrMessageEvent) -> bool:
+        return not self.owner_uid or str(event.get_sender_id()) == self.owner_uid
 
     def get_connection(self) -> sqlite3.Connection:
         """创建并返回数据库连接。"""
@@ -81,7 +88,7 @@ class MemoryManagerPlugin(Star):
         with self.get_connection() as db_conn:
             rows = db_conn.execute(
                 'SELECT id, content, category, importance, layer '
-                'FROM memories WHERE status="active" AND layer!="archive" '
+                "FROM memories WHERE status='active' AND layer!='archive' "
                 'ORDER BY importance DESC, id DESC LIMIT 100'
             ).fetchall()
 
@@ -110,7 +117,7 @@ class MemoryManagerPlugin(Star):
 
     def query_memories(self, category: str = None, keyword: str = None, limit: int = 10) -> str:
         """按分类或关键词查询记忆。关键词中的通配符已转义。"""
-        sql = 'SELECT id, category, content, tags, layer FROM memories WHERE status="active"'
+        sql = "SELECT id, category, content, tags, layer FROM memories WHERE status='active'"
         params = []
         if category:
             sql += ' AND category=?'
@@ -137,6 +144,8 @@ class MemoryManagerPlugin(Star):
     @filter.on_llm_request()
     async def inject_relevant_memories(self, event: AstrMessageEvent, req: ProviderRequest):
         """在 LLM 请求前自动注入语义关联的记忆。"""
+        if not self._is_owner(event):
+            return
         message_text = getattr(event, 'message_str', '') or ''
         memory_block = self.surface_memories(message_text, 3)
         if memory_block:
@@ -151,6 +160,8 @@ class MemoryManagerPlugin(Star):
     @filter.command('memory', alias={'/memory'})
     async def handle_memory_command(self, event: AstrMessageEvent):
         """处理 /memory 命令。"""
+        if not self._is_owner(event):
+            return
         raw_text = (getattr(event, 'message_str', '') or '').strip()
         cleaned = re.sub(r'^/?memory\s*', '', raw_text).strip()
         parts = cleaned.split(maxsplit=2)
@@ -191,7 +202,7 @@ class MemoryManagerPlugin(Star):
         if sub_command == 'count':
             with self.get_connection() as db_conn:
                 count = db_conn.execute(
-                    'SELECT COUNT(*) FROM memories WHERE status="active"'
+                    "SELECT COUNT(*) FROM memories WHERE status='active'"
                 ).fetchone()[0]
             yield event.plain_result(f'当前 active 记忆：{count} 条')
             return
@@ -204,7 +215,7 @@ class MemoryManagerPlugin(Star):
                 return
             with self.get_connection() as db_conn:
                 db_conn.execute(
-                    'UPDATE memories SET layer="core" WHERE id=?', (memory_id,)
+                    "UPDATE memories SET layer='core' WHERE id=?", (memory_id,)
                 )
                 db_conn.commit()
             yield event.plain_result(f'#{memory_id} 已标记为 core。')

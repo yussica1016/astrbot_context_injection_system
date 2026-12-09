@@ -82,11 +82,14 @@ class LLMPerceptionPlugin(Star):
             'enable_platform_perception', True
         )
         if platform_enabled:
-            platform_info = (
-                getattr(event, 'unified_msg_origin', '')
-                or getattr(event, 'platform_meta', '')
-                or '未知平台'
-            )
+            # 只取平台名。unified_msg_origin 里带着 QQ 号/群号，不能发给模型、存进历史
+            platform_info = ''
+            try:
+                platform_info = event.get_platform_name()
+            except Exception:
+                umo = getattr(event, 'unified_msg_origin', '') or ''
+                platform_info = umo.split(':', 1)[0]
+            platform_info = platform_info or '未知平台'
             context_parts.append(f"平台: {platform_info}")
 
         prefix = f"[{' | '.join(context_parts)}]\n"

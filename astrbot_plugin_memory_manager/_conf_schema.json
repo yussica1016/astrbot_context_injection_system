@@ -1,0 +1,7 @@
+{
+  "owner_uid": {
+    "description": "只给这个用户 ID（QQ 号等）注入记忆、只让 TA 用 /memory；留空则所有人。群里用的话建议一定要填，否则别人的对话也会被注入你的记忆",
+    "type": "string",
+    "default": ""
+  }
+}
